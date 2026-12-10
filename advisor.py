@@ -388,6 +388,12 @@ st.markdown(f"""
             padding: 18px 16px !important;
         }}
     }}
+    /* если модель всё же выдаст таблицу — на узком экране она прокручивается вбок, а не обрезается */
+    [data-testid="stMarkdownContainer"] table {{
+        display: block !important;
+        overflow-x: auto !important;
+        max-width: 100% !important;
+    }}
     /* заголовок карточки не должен оставлять пустую полосу сверху */
     .st-key-report_card [data-testid="stElementContainer"]:first-of-type h3,
     .st-key-book_card [data-testid="stElementContainer"]:first-of-type h3 {{
@@ -407,6 +413,8 @@ When the user asks follow-up questions, remember:
 - The user's specific life situation and context
 - Reference concepts from those books when answering follow-ups
 - Stay in character as their personal mentor — direct, intelligent, respectful of their time
+
+Formatting: many readers are on a phone. NEVER use markdown tables. Use headings, short paragraphs, and bullet or numbered lists instead.
 
 Always respond in the SAME LANGUAGE the user wrote in (Russian, English, etc.)."""
 
@@ -609,6 +617,7 @@ Recommend exactly FOUR books that fit this user's specific situation. The four s
 - Why this book fits THIS user's situation
 - The main lesson for this user
 - One practical action inspired by this book
+Present each book as its own short block: a numbered line with the bold title and author, then those points as labeled bullets. Do NOT put the books in a table.
 
 IMPORTANT copyright rule: Do not quote long passages or reproduce copyrighted book text. Use high-level ideas, interpretation, and practical application only.
 
