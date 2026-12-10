@@ -1,5 +1,5 @@
 import streamlit as st
-from openai import OpenAI
+from openai import OpenAI, BadRequestError, NotFoundError, PermissionDeniedError
 import base64
 import re
 from pathlib import Path
@@ -374,15 +374,25 @@ st.markdown(f"""
         padding: 0 8px;
     }}
     
-    /* Специальный блок-подложка для контента разбора книг */
-    .content-block {{
-        background: rgba(0,0,0,0.4);
+    /* Стеклянная подложка под отчёт и разбор книги — текст читается поверх фоновой картинки */
+    .st-key-report_card, .st-key-book_card {{
+        background: rgba(0,0,0,0.45) !important;
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
-        border-radius: 20px;
-        padding: 30px;
-        margin: 20px 0;
-        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 20px !important;
+        padding: 26px 30px !important;
+        border: 1px solid rgba(255,255,255,0.12) !important;
+    }}
+    @media (max-width: 640px) {{
+        .st-key-report_card, .st-key-book_card {{
+            padding: 18px 16px !important;
+        }}
+    }}
+    /* заголовок карточки не должен оставлять пустую полосу сверху */
+    .st-key-report_card [data-testid="stElementContainer"]:first-of-type h3,
+    .st-key-book_card [data-testid="stElementContainer"]:first-of-type h3 {{
+        margin-top: 0 !important;
+        padding-top: 0 !important;
     }}
 </style>
 """, unsafe_allow_html=True)
@@ -407,6 +417,43 @@ st.markdown('<p class="tagline">Describe what you\'re facing — get the books t
 st.markdown("---")
 
 # ============ ОБЩИЕ ФУНКЦИИ: ОШИБКИ, ВОПРОСЫ, ОТЧЁТ ============
+# ---- Модель. Меняется в одном месте. ----
+MODEL = "gpt-6.2-sol"
+# Запасная модель: если аккаунту недоступна основная или запрос к ней отклонён, сайт не ломается,
+# а отвечает на прежней модели (и пишет об этом в лог сервера).
+FALLBACK_MODEL = "gpt-5.5"
+
+
+def create_completion(**kwargs):
+    """Запрос к модели. Сначала MODEL; если сервер ОТКЛОНИЛ запрос (нет доступа, модель не найдена,
+    параметр не принят) — один раз повторяем на FALLBACK_MODEL и до конца сессии остаёмся на ней."""
+    model = st.session_state.get("model_in_use", MODEL)
+    try:
+        resp = client.chat.completions.create(model=model, **kwargs)
+    except (BadRequestError, NotFoundError, PermissionDeniedError) as e:
+        if model == FALLBACK_MODEL:
+            raise
+        log_error(f"model-rejected:{model}->fallback:{FALLBACK_MODEL}", e)
+        model = FALLBACK_MODEL
+        st.session_state.model_in_use = model
+        resp = client.chat.completions.create(model=model, **kwargs)
+    st.session_state.last_model = model
+    return resp
+
+
+def model_marker():
+    """Невидимая отметка в странице: какая модель дала последний ответ (для проверки после выкладки)."""
+    return f' <span data-nc-model="{st.session_state.get("last_model", "")}" style="display:none"></span>'
+
+
+def card(key):
+    """Контейнер-подложка. В старых версиях Streamlit у контейнера нет key — тогда просто без подложки."""
+    try:
+        return st.container(key=key)
+    except TypeError:
+        return st.container()
+
+
 class EmptyModelResponse(Exception):
     """Модель вернула пустой ответ (например, весь лимит ушёл на «обдумывание»)."""
 
@@ -443,8 +490,7 @@ def stream_text(messages, max_tokens, spinner_text, live=True):
     placeholder = None
     try:
         with st.spinner(spinner_text):
-            stream = client.chat.completions.create(
-                model="gpt-5.5",
+            stream = create_completion(
                 messages=messages,
                 max_completion_tokens=max_tokens,
                 stream=True
@@ -525,8 +571,7 @@ Rules:
 - Match the language of the user's text.
 
 Output format: exactly 3 lines, one question per line, no numbering, no bullets, no extra text."""
-    resp = client.chat.completions.create(
-        model="gpt-5.5",
+    resp = create_completion(
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt}
@@ -743,11 +788,10 @@ if mode == "📚 Books for my situation":
                 for q, a in st.session_state.clarify_used:
                     st.write(f"- *{q}* — {a}")
 
-        # Оборачиваем отчет в наш красивый стеклянный блок для читаемости текста
-        st.markdown('<div class="content-block">', unsafe_allow_html=True)
-        st.markdown("### 🎯 Your Personalized Wisdom")
-        st.markdown(st.session_state.initial_report)
-        st.markdown('</div>', unsafe_allow_html=True)
+        # Отчёт — внутри стеклянной подложки (настоящий контейнер, а не пустой блок над текстом)
+        with card("report_card"):
+            st.markdown("### 🎯 Your Personalized Wisdom" + model_marker(), unsafe_allow_html=True)
+            st.markdown(st.session_state.initial_report)
 
         st.markdown("---")
         st.markdown("### 💬 Continue the Conversation")
@@ -933,10 +977,9 @@ STRICT rules: Write entirely in your own words. Do NOT reproduce passages, sente
         st.markdown(f"#### 📚 {title_line}")
         st.caption(f"Depth: {DEPTH_LABELS.get(st.session_state.book_depth_saved, st.session_state.book_depth_saved)}")
 
-        st.markdown('<div class="content-block">', unsafe_allow_html=True)
-        st.markdown("### 📖 The Essence of the Book")
-        st.markdown(st.session_state.book_summary)
-        st.markdown('</div>', unsafe_allow_html=True)
+        with card("book_card"):
+            st.markdown("### 📖 The Essence of the Book" + model_marker(), unsafe_allow_html=True)
+            st.markdown(st.session_state.book_summary)
 
         st.markdown("---")
         col1, col2 = st.columns(2)
