@@ -198,7 +198,101 @@ st.markdown(f"""
     }}
     
     .stTextArea textarea::placeholder {{
-        color: rgba(255,255,255,0.5) !important;
+        color: #6b7280 !important;
+        -webkit-text-fill-color: #6b7280 !important;
+        opacity: 1 !important;
+    }}
+
+    /* Выбранная категория: белый текст на тёмном поле (раньше был тёмный на тёмном — не видно выбора) */
+    .stSelectbox input {{
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+        caret-color: #ffffff !important;
+        font-weight: 600 !important;
+        opacity: 1 !important;
+    }}
+    .stSelectbox input::placeholder {{
+        color: rgba(255,255,255,0.75) !important;
+        -webkit-text-fill-color: rgba(255,255,255,0.75) !important;
+    }}
+    .stSelectbox svg {{
+        fill: #ffffff !important;
+        color: #ffffff !important;
+    }}
+    /* Старые версии Streamlit показывают выбранное значение не в <input>, а в обычном блоке */
+    .stSelectbox [data-baseweb="select"] div {{
+        color: #ffffff !important;
+    }}
+
+    /* Переключатели (режим сайта и глубина разбора) — крупные «таблетки» вместо мелких точек */
+    [data-testid="stRadio"] [role="radiogroup"] {{
+        gap: 10px !important;
+        flex-wrap: wrap !important;
+    }}
+    [data-testid="stRadio"] [role="radiogroup"] label {{
+        background: rgba(0, 0, 0, 0.35) !important;
+        border: 1.5px solid rgba(255,255,255,0.28) !important;
+        border-radius: 999px !important;
+        padding: 9px 18px !important;
+        margin: 0 !important;
+        cursor: pointer !important;
+        transition: all 0.2s ease !important;
+    }}
+    [data-testid="stRadio"] [role="radiogroup"] label:hover {{
+        border-color: {accent_color} !important;
+    }}
+    [data-testid="stRadio"] [role="radiogroup"] label p {{
+        font-size: 1rem !important;
+        font-weight: 600 !important;
+    }}
+    /* Глубина разбора: крупный ползунок в заметной рамке, под ним — все четыре уровня */
+    .st-key-depth_card {{
+        background: rgba(0, 0, 0, 0.38) !important;
+        border: 1.5px solid rgba(255,255,255,0.25) !important;
+        border-radius: 16px !important;
+        padding: 20px 26px 14px 26px !important;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+    }}
+    .st-key-depth_card [data-testid="stSlider"] [data-testid="stWidgetLabel"] p {{
+        font-size: 1.2rem !important;
+        font-weight: 700 !important;
+    }}
+    /* сам ползунок (линия, бегунок, подпись над бегунком) увеличиваем целиком */
+    .st-key-depth_card [data-testid="stSlider"] [role="group"] {{
+        zoom: 1.5;
+        margin-top: 6px;
+    }}
+    .st-key-depth_card [data-testid="stSliderThumbValue"] p {{
+        color: {accent_color} !important;
+        font-weight: 700 !important;
+    }}
+    /* стандартные подписи только по краям прячем — ниже показываем все четыре уровня */
+    .st-key-depth_card [data-testid="stSliderTickBar"] {{
+        display: none !important;
+    }}
+    .depth-levels {{
+        position: relative;
+        height: 1.7rem;
+        margin: -18px 4px 2px 4px;
+    }}
+    .depth-levels span {{
+        position: absolute;
+        top: 0;
+        white-space: nowrap;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: rgba(255,255,255,0.55);
+    }}
+    .depth-levels span.on {{
+        color: {accent_color};
+        font-weight: 800;
+    }}
+    [data-testid="stRadio"] [role="radiogroup"] label[data-selected="true"],
+    [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {{
+        background: {accent_color}2e !important;
+        border-color: {accent_color} !important;
+        box-shadow: 0 0 0 2px {accent_color}55, 0 0 18px {accent_color}35 !important;
     }}
     
     /* Кнопки с неоновым свечением в цвет выбранной категории */
@@ -737,11 +831,13 @@ if mode == "📚 Books for my situation":
 # ============ РЕЖИМ 2: UNDERSTAND A BOOK ============
 else:
     DEPTH_GUIDE = {
-        "Quick":    ("~1 page — the core idea and the 3–4 most important takeaways.", 350,  2000),
-        "Standard": ("~3 pages — core idea, key concepts, and what to actually do.", 900,  3500),
-        "Deep":     ("~6 pages — full walk-through of the ideas, structure, and how to apply them.", 2000, 5500),
-        "Full":     ("~10+ pages — the most complete distillation: every major idea, chapter-by-chapter logic, nuances, and critiques.", 4000, 8000),
+        "Quick":    ("A surface look — the core idea and the 3–4 most important takeaways. About a 2-minute read.", 350,  2000),
+        "Standard": ("The main ideas — the core idea, key concepts, and what to actually do. About a 5-minute read.", 900,  3500),
+        "Deep":     ("A deep look — a full walk-through of the ideas, the book's structure, and how to apply them. About a 10-minute read.", 2000, 5500),
+        "Full":     ("The deepest look — every major idea, the book's logic step by step, nuances, and critiques. About a 20-minute read.", 4000, 8000),
     }
+    # Как уровни называются на экране (внутренние имена Quick/Standard/Deep/Full остаются для промпта)
+    DEPTH_LABELS = {"Quick": "Surface", "Standard": "Standard", "Deep": "Deep", "Full": "Very deep"}
 
     if st.session_state.book_stage == "input":
         st.subheader("✦ Which book do you want to understand?")
@@ -750,12 +846,27 @@ else:
         book_title = st.text_input("Book title", placeholder="e.g. Deep Work")
         book_author = st.text_input("Author (optional — helps avoid mix-ups)", placeholder="e.g. Cal Newport")
 
-        depth = st.select_slider(
-            "How deep do you want to go?",
-            options=list(DEPTH_GUIDE.keys()),
-            value="Standard"
-        )
-        st.caption(DEPTH_GUIDE[depth][0])
+        try:
+            depth_box = st.container(key="depth_card")
+        except TypeError:          # старые версии Streamlit не знают key у контейнера — тогда просто без рамки
+            depth_box = st.container()
+        with depth_box:
+            depth = st.select_slider(
+                "How deep do you want to go?",
+                options=list(DEPTH_GUIDE.keys()),
+                value="Standard",
+                format_func=lambda k: DEPTH_LABELS[k],
+                key="book_depth"
+            )
+            # все четыре уровня под ползунком, выбранный подсвечен
+            _keys = list(DEPTH_GUIDE.keys())
+            _pos = [("0%", "0"), ("33.333%", "-50%"), ("66.667%", "-50%"), ("100%", "-100%")]
+            _spans = "".join(
+                f'<span class="{"on" if k == depth else ""}" style="left:{left}; transform:translateX({shift});">{DEPTH_LABELS[k]}</span>'
+                for k, (left, shift) in zip(_keys, _pos)
+            )
+            st.markdown(f'<div class="depth-levels">{_spans}</div>', unsafe_allow_html=True)
+            st.caption(DEPTH_GUIDE[depth][0])
 
         st.markdown("---")
 
@@ -820,7 +931,7 @@ STRICT rules: Write entirely in your own words. Do NOT reproduce passages, sente
         if st.session_state.book_author_saved:
             title_line += f" — {st.session_state.book_author_saved}"
         st.markdown(f"#### 📚 {title_line}")
-        st.caption(f"Depth: {st.session_state.book_depth_saved}")
+        st.caption(f"Depth: {DEPTH_LABELS.get(st.session_state.book_depth_saved, st.session_state.book_depth_saved)}")
 
         st.markdown('<div class="content-block">', unsafe_allow_html=True)
         st.markdown("### 📖 The Essence of the Book")
